@@ -1,6 +1,8 @@
 #!/bin/bash
+set -a
+source .env || exit 1
+set +a
 
-NETWORK=my-login-net
 
 network() {
     docker network inspect "$NETWORK" >/dev/null 2>&1 ||
@@ -14,15 +16,20 @@ run_db(){
     docker run \
     --rm \
     --network "$NETWORK" \
-    -p 5432:5432 \
+    -p "${PG_PORT}:${PG_PORT}" \
     --env-file .env \
-    -v login-vol:/var/lib/postgresql \
-    --name my-postgres-container \
-    postgres:19rc1-alpine
+    -v "$PG_VOL":/var/lib/postgresql \
+    --name "$PG_CONTAINER" \
+    "$PG_IMAGE" -p "$PG_PORT"
+}
+
+psql_db(){
+    docker exec -it "$PG_CONTAINER" \
+        psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"
 }
 
 build_dev(){
-    docker build -f Dockerfile --target dev -t login-app:dev . 
+    docker build -f Dockerfile --target dev -t "$FA_IMAGE" .
 }
 
 run_dev(){
@@ -31,11 +38,11 @@ run_dev(){
     --rm \
     --env-file .env \
     --network="$NETWORK" \
-    -p 8000:8000 \
+    -p "${FA_PORT}:${FA_PORT}" \
     -v "$(pwd -W):/app" \
     -e WATCHFILES_FORCE_POLLING=true \
-    --name my-fastapi-login-container \
-    login-app:dev
+    --name "$FA_CONTAINER" \
+    "$FA_IMAGE"
 }
 
 "$@"

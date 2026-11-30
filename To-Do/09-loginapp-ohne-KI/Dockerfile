@@ -7,7 +7,7 @@ FROM base AS dev
 COPY pyproject.toml uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --locked --no-install-project
 COPY . .
-CMD ["fastapi", "dev", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["sh", "-c", "exec fastapi dev --host 0.0.0.0 --port \"$FA_PORT\""]
 
 FROM base AS prod_dep
 COPY pyproject.toml uv.lock ./
@@ -15,4 +15,4 @@ RUN --mount=type=cache,target=/root/.cache/uv uv sync --locked --no-dev --no-ins
 
 FROM prod_dep AS prod
 COPY . .
-CMD ["fastapi", "run", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["sh", "-c", "exec fastapi run --host 0.0.0.0 --port \"$FA_PORT\""]
