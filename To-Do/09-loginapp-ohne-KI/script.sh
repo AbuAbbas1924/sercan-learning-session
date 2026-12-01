@@ -16,9 +16,11 @@ network(){
 run_db(){
     network || return
 
+    # Check whether the container is already running.
     if [ "$(docker ps -q -f "name=^${PG_CONTAINER}$")" ]; then
         echo ">>> $PG_CONTAINER already running"
     else
+        # Create the container and check whether startup succeeds.
         if docker run \
             -d \
             --rm \
@@ -37,6 +39,7 @@ run_db(){
         fi
     fi
 
+    # Check database readiness, with up to 15 attempts.
     echo ">>> Waiting for PostgreSQL..."
     local attempt
     for ((attempt=1; attempt<=15; attempt++)); do
