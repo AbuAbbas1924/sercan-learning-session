@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 
 import jwt
 from argon2 import PasswordHasher
-from argon2.exceptions import VerifyMismatchError
+from argon2.exceptions import InvalidHashError, VerificationError
 
 # --- Password-Hash ---
 hasher = PasswordHasher()
@@ -14,11 +14,9 @@ async def hash_password(password: str) -> str:
     return await asyncio.to_thread(hasher.hash, password)
 
 async def verify_password(password: str, stored_hash: str) -> bool:
-    # Verify against the stored hash.
-    # Return False when VerifyMismatchError occurs.
     try:
         return await asyncio.to_thread(hasher.verify, stored_hash, password)
-    except VerifyMismatchError:
+    except (VerificationError, InvalidHashError):
         return False
 
 # --- JWT ---
@@ -27,6 +25,7 @@ JWT_KEY = os.environ["JWT_KEY"]
 async def create_token(user_id: int, expires_in: timedelta = timedelta(minutes=2),) -> str:
     payload = {
         "user_id": user_id,
+        "iat": datetime.now(UTC),
         "exp": datetime.now(UTC) + expires_in,
     }
     return await asyncio.to_thread(jwt.encode, payload, JWT_KEY, algorithm="HS256")
