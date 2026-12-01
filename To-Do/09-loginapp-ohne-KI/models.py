@@ -33,3 +33,8 @@ class UserRead(SQLModel):
     id: int
     email: str
     created_at: datetime | None
+
+# login input
+class UserLogin(SQLModel):
+    email: str
+    password: str
