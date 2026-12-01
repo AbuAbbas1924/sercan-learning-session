@@ -1,6 +1,6 @@
 import security
-from fastapi import APIRouter
-from models import User, UserCreate, UserLogin, UserRead
+from fastapi import APIRouter, HTTPException
+from models import TokenResponse, User, UserCreate, UserLogin, UserRead
 from session import db_dep
 from sqlmodel import select
 
@@ -23,6 +23,18 @@ async def register(data: UserCreate, session: db_dep):
     await session.refresh(user)
 
     return user
+    
+# Read: get 1 user by id
+@router.get("/users/{user_id}", response_model=UserRead)
+async def get_user(user_id: int, session: db_dep):
+    user = await session.get(User, user_id)
+
+    if user is None:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    return user
+    
+
 # Read: show current users
 @router.get("/users", response_model=list[UserRead])
 async def get_users(session: db_dep):
@@ -32,16 +44,24 @@ async def get_users(session: db_dep):
     return (await session.scalars(select(User))).all()
 
 # Check credentials and return an access token.
-@router.post("/login")
+@router.post("/login", response_model=TokenResponse)
 async def login(data: UserLogin, session: db_dep):
     result = await session.execute(
         select(User).where(User.email == data.email)
     )
     user = result.scalar_one_or_none()
 
-    if user and await security.verify_password(data.password, user.password_hash):
-        token = await security.create_token(user.id)
-        return {"access_token": token, "token_type": "bearer"}
+    if user is None:
+        raise HTTPException(status_code=401, detail="Invalid credentials")
+
+    valid_password = await security.verify_password(
+        data.password, user.password_hash
+    )
+    if not valid_password:
+        raise HTTPException(status_code=401, detail="Invalid credentials")
+
+    token = await security.create_token(user.id)
+    return TokenResponse(access_token=token)
 
 # later: maybe add HTTPException
 

@@ -23,18 +23,23 @@ class User(SQLModel, table=True):
         sa_column_kwargs={"server_default": text("now()"), "onupdate": func.now()},
     )
 
-# registration input
+# registration input / request
 class UserCreate(SQLModel):
     email: str
     password: str
 
-# response data
+# response data / public user response
 class UserRead(SQLModel):
     id: int
     email: str
     created_at: datetime | None
 
-# login input
+# login input / request
 class UserLogin(SQLModel):
     email: str
     password: str
+
+# login response
+class TokenResponse(SQLModel):
+    access_token: str
+    token_type: str = "bearer"
