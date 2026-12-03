@@ -1,10 +1,9 @@
 from typing import Annotated
 
 import jwt
+import security
 from fastapi import Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-
-import security
 from models import User
 from session import db_dep
 

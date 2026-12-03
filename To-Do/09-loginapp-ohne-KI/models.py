@@ -1,7 +1,6 @@
 from datetime import datetime  # Type for creation and modification timestamps.
 
 from pydantic import EmailStr
-
 from sqlalchemy import (  # func calls SQL functions; text defines SQL expressions.
     func,
     text,

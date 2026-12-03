@@ -1,9 +1,9 @@
 import security
-from fastapi import APIRouter, HTTPException
-from sqlalchemy.exc import IntegrityError
 from dependencies import current_user_dep
+from fastapi import APIRouter, HTTPException
 from models import TokenResponse, User, UserCreate, UserLogin, UserRead
 from session import db_dep
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import select
 
 router = APIRouter(prefix="/auth", tags=["auth"])
