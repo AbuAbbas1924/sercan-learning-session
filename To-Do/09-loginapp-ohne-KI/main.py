@@ -2,8 +2,11 @@ import logging
 import os
 from contextlib import asynccontextmanager
 
+import security
 from engine import async_engine, init_db
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import JSONResponse
+from redis.exceptions import RedisError
 from routing_auth import router
 from session import db_dep
 from sqlalchemy import text
@@ -11,16 +14,38 @@ from sqlalchemy.exc import SQLAlchemyError
 
 logger = logging.getLogger(__name__)
 
-
+# new 2.0: close Redis and PostgreSQL connections when the app shuts down.
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    print("Initializing database...")
     await init_db()
-    yield
-    await async_engine.dispose()
+    try:
+        yield
+    finally:
+        try:
+            await security.redis.aclose()
+        finally:
+            await async_engine.dispose()
 
 app = FastAPI(lifespan=lifespan)
 app.include_router(router)
+
+# new 2.0: return HTTP 503 when a request cannot use the session store.
+@app.exception_handler(RedisError)
+async def redis_unavailable(request, exc):
+    return JSONResponse(status_code=503, content={"detail": "Session store unavailable"})
+
+# old-version: without redis
+# @asynccontextmanager
+# async def lifespan(app: FastAPI):
+#     print("Initializing database...")
+#     await init_db()
+#     yield
+#     await async_engine.dispose()
+
+# app = FastAPI(lifespan=lifespan)
+# app.include_router(router)
+
+
 
 @app.get('/')
 def test():

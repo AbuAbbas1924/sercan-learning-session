@@ -125,4 +125,63 @@ run_redis(){
     return 1
 }
 
+redis_shell() {
+    docker exec -it "$REDIS_CONTAINER" sh
+}
+
+redis_cli() {
+    docker exec -it "$REDIS_CONTAINER" redis-cli -p "$REDIS_PORT"
+}
+
+run_all() {
+    if ! docker image inspect -- "$FA_IMAGE" >/dev/null 2>&1; then
+        echo ">>> Building $FA_IMAGE"
+        build_dev || return 1
+    fi
+
+    run_db || return 1
+    run_redis || return 1
+    run_dev
+}
+
+stop_all() {
+    local running container
+    running=$(docker container ls --format '{{.Names}}') || return 1
+
+    for container in "$FA_CONTAINER" "$REDIS_CONTAINER" "$PG_CONTAINER"; do
+        if grep -Fxq -- "$container" <<< "$running"; then
+            docker container stop -- "$container" || return 1
+        fi
+    done
+}
+
+# Deletes the data stored in the project's PostgreSQL and Redis volumes.
+clean_all() {
+    stop_all || return 1
+
+    local containers container volume image
+    containers=$(docker container ls --all --format '{{.Names}}') || return 1
+    for container in "$FA_CONTAINER" "$REDIS_CONTAINER" "$PG_CONTAINER"; do
+        if grep -Fxq -- "$container" <<< "$containers"; then
+            docker container rm -- "$container" || return 1
+        fi
+    done
+
+    if docker network inspect -- "$NETWORK" >/dev/null 2>&1; then
+        docker network rm -- "$NETWORK" || return 1
+    fi
+
+    for volume in "$PG_VOL" "$REDIS_VOL"; do
+        if docker volume inspect -- "$volume" >/dev/null 2>&1; then
+            docker volume rm -- "$volume" || return 1
+        fi
+    done
+
+    for image in "$FA_IMAGE" "$PG_IMAGE" "$REDIS_IMAGE"; do
+        if docker image inspect -- "$image" >/dev/null 2>&1; then
+            docker image rm -- "$image" || return 1
+        fi
+    done
+}
+
 "$@"

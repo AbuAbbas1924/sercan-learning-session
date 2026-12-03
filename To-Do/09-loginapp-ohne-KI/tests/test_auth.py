@@ -1,23 +1,24 @@
-"""Request checks using an isolated test key and a fake database session."""
+"""Request checks using an isolated test key and mocked PostgreSQL and Redis."""
 
 import asyncio
 import os
 import unittest
 from datetime import UTC, datetime, timedelta
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock, Mock, patch
 
 # These settings belong only to this test process; no real .env is loaded.
 os.environ["JWT_KEY"] = "test-only-key-for-authentication-checks-1234567890"
 os.environ["DATABASE_URL"] = "postgresql+asyncpg://test:test@localhost/test"
+os.environ["REDIS_URL"] = "redis://localhost:6379/0"
 
 import jwt
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from redis.exceptions import ConnectionError
 from sqlalchemy.exc import IntegrityError
 
 import security
+from main import app
 from models import User
-from routing_auth import router
 from session import get_session
 
 
@@ -41,15 +42,19 @@ class AuthenticationTests(unittest.TestCase):
         async def fake_session():
             yield self.session
 
-        self.fake_session = fake_session
-        app = FastAPI()
-        app.include_router(router)
+        # new 2.0: Simulate Redis reads and writes so tests can run without the container.
+        self.redis_set = self.enterContext(patch.object(security.redis, "set", new_callable=AsyncMock))
+        self.redis_get = self.enterContext(patch.object(security.redis, "get", new_callable=AsyncMock))
+        self.redis_get.return_value = str(self.user.id)
         app.dependency_overrides[get_session] = fake_session
+        self.addCleanup(app.dependency_overrides.pop, get_session)
         self.client = TestClient(app)
+        self.addCleanup(self.client.close)
 
     def headers(self, **claims):
         payload = {
             "user_id": 1,
+            "jti": "test-session",
             "exp": datetime.now(UTC) + timedelta(minutes=2),
         }
         payload.update(claims)
@@ -73,7 +78,11 @@ class AuthenticationTests(unittest.TestCase):
 
     def test_wrong_signing_key(self):
         token = jwt.encode(
-            {"user_id": 1, "exp": datetime.now(UTC) + timedelta(minutes=2)},
+            {
+                "user_id": 1,
+                "jti": "test-session",
+                "exp": datetime.now(UTC) + timedelta(minutes=2),
+            },
             "different-test-only-signing-key-1234567890",
             algorithm="HS256",
         )
@@ -81,7 +90,9 @@ class AuthenticationTests(unittest.TestCase):
         self.assertEqual(response.status_code, 401)
 
     def test_missing_expiration(self):
-        token = jwt.encode({"user_id": 1}, security.JWT_KEY, algorithm="HS256")
+        token = jwt.encode(
+            {"user_id": 1, "jti": "test-session"}, security.JWT_KEY, algorithm="HS256"
+        )
         response = self.client.get("/auth/me", headers={"Authorization": f"Bearer {token}"})
         self.assertEqual(response.status_code, 401)
 
@@ -101,6 +112,15 @@ class AuthenticationTests(unittest.TestCase):
         payload = asyncio.run(security.verify_token(response.json()["access_token"]))
         self.assertEqual(payload["user_id"], self.user.id)
         self.assertIn("iat", payload)
+        self.redis_set.assert_awaited_once_with(
+            f"session:{payload['jti']}", str(self.user.id), exat=payload["exp"]
+        )
+
+    def test_redis_unavailable_returns_service_unavailable(self):
+        self.redis_get.side_effect = ConnectionError("Redis unavailable")
+        response = self.client.get("/auth/me", headers=self.headers())
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.json(), {"detail": "Session store unavailable"})
 
     def test_wrong_password_and_unknown_email(self):
         for known_user in (self.user, None):
@@ -146,19 +166,12 @@ class AuthenticationTests(unittest.TestCase):
         self.assertTrue(asyncio.run(security.verify_password("practice-password", stored_user.password_hash)))
 
     def test_database_health_success_and_failure(self):
-        from main import app
-
-        app.dependency_overrides[get_session] = self.fake_session
-        try:
-            client = TestClient(app)
-            self.result.scalar_one.return_value = 1
-            self.assertEqual(client.get("/test-db").json(), {"database_ok": True})
-            self.session.execute.side_effect = OSError("test database unavailable")
-            with self.assertLogs("main", level="ERROR"):
-                response = client.get("/test-db")
-            self.assertEqual(response.status_code, 503)
-        finally:
-            app.dependency_overrides.pop(get_session, None)
+        self.result.scalar_one.return_value = 1
+        self.assertEqual(self.client.get("/test-db").json(), {"database_ok": True})
+        self.session.execute.side_effect = OSError("test database unavailable")
+        with self.assertLogs("main", level="ERROR"):
+            response = self.client.get("/test-db")
+        self.assertEqual(response.status_code, 503)
 
 
 if __name__ == "__main__":

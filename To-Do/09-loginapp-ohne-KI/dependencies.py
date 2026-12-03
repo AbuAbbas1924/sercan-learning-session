@@ -30,6 +30,12 @@ async def get_current_user(
     user_id = payload["user_id"]
     if type(user_id) is not int:
         raise unauthorized
+    # new 2.0: # Check that this login session is still active in Redis.
+    session_id = payload["jti"]
+    stored_user_id = await security.redis.get(f"session:{session_id}")
+
+    if stored_user_id != str(user_id):
+        raise unauthorized
 
     user = await session.get(User, user_id)
     if user is None:
