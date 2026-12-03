@@ -1,5 +1,7 @@
 from datetime import datetime  # Type for creation and modification timestamps.
 
+from pydantic import EmailStr
+
 from sqlalchemy import (  # func calls SQL functions; text defines SQL expressions.
     func,
     text,
@@ -25,8 +27,12 @@ class User(SQLModel, table=True):
 
 # registration input / request
 class UserCreate(SQLModel):
-    email: str
-    password: str
+    # my old version:
+    # email: str
+    # password: str
+    # new: validate the email format and reject an empty password before registration.
+    email: EmailStr
+    password: str = Field(min_length=1)
 
 # response data / public user response
 class UserRead(SQLModel):
@@ -36,8 +42,12 @@ class UserRead(SQLModel):
 
 # login input / request
 class UserLogin(SQLModel):
-    email: str
-    password: str
+    # my old version:
+    # email: str
+    # password: str
+    # new: use the same input validation for registration and login.
+    email: EmailStr
+    password: str = Field(min_length=1)
 
 # login response
 class TokenResponse(SQLModel):
