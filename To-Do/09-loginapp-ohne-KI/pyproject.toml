@@ -8,6 +8,7 @@ dependencies = [
     "argon2-cffi>=25.1.0",
     "asyncpg>=0.32.0",
     "fastapi[standard]>=0.163.1",
+    "ptpython>=3.0.32",
     "pyjwt>=2.15.1",
     "redis[hiredis]>=8.2.0",
     "sqlalchemy[asyncio]>=2.1.8",

@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 from redis.exceptions import RedisError
 from auth1.routing_auth import router as auth1_router
 from auth2.router import router as auth2_router
+from auth3.router import router as auth3_router
 from session import db_dep
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
@@ -30,6 +31,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(lifespan=lifespan)
 app.include_router(auth1_router)
 app.include_router(auth2_router)
+app.include_router(auth3_router)
 
 
 # Turn Redis errors during a request into an HTTP 503 response.
