@@ -11,8 +11,7 @@ session_maker = async_sessionmaker(
     bind=async_engine, expire_on_commit=False, class_=AsyncSession
 )
 
-# my old version: async def get_session() -> AsyncSession:
-# new: the annotation describes a function that yields an async session.
+# Provide a PostgreSQL session to the route and close it after the request.
 async def get_session() -> AsyncIterator[AsyncSession]:
     async with session_maker() as session:
         yield session 

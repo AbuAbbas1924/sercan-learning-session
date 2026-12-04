@@ -26,10 +26,6 @@ class User(SQLModel, table=True):
 
 # registration input / request
 class UserCreate(SQLModel):
-    # my old version:
-    # email: str
-    # password: str
-    # new: validate the email format and reject an empty password before registration.
     email: EmailStr
     password: str = Field(min_length=1)
 
@@ -41,10 +37,6 @@ class UserRead(SQLModel):
 
 # login input / request
 class UserLogin(SQLModel):
-    # my old version:
-    # email: str
-    # password: str
-    # new: use the same input validation for registration and login.
     email: EmailStr
     password: str = Field(min_length=1)
 

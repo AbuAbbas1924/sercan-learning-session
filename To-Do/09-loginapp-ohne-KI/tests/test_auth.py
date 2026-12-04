@@ -42,7 +42,7 @@ class AuthenticationTests(unittest.TestCase):
         async def fake_session():
             yield self.session
 
-        # new 2.0: Simulate Redis reads and writes so tests can run without the container.
+        # Simulate Redis reads and writes so tests can run without the container.
         self.redis_set = self.enterContext(patch.object(security.redis, "set", new_callable=AsyncMock))
         self.redis_get = self.enterContext(patch.object(security.redis, "get", new_callable=AsyncMock))
         self.redis_get.return_value = str(self.user.id)
@@ -112,9 +112,17 @@ class AuthenticationTests(unittest.TestCase):
         payload = asyncio.run(security.verify_token(response.json()["access_token"]))
         self.assertEqual(payload["user_id"], self.user.id)
         self.assertIn("iat", payload)
+        self.assertEqual(payload["exp"] - payload["iat"], security.SESSION_SECONDS)
         self.redis_set.assert_awaited_once_with(
             f"session:{payload['jti']}", str(self.user.id), exat=payload["exp"]
         )
+
+    def test_missing_redis_session_rejects_valid_token(self):
+        self.redis_get.return_value = None
+        response = self.client.get("/auth/me", headers=self.headers())
+        self.assertEqual(response.status_code, 401)
+        self.redis_get.assert_awaited_once_with("session:test-session")
+        self.session.get.assert_not_awaited()
 
     def test_redis_unavailable_returns_service_unavailable(self):
         self.redis_get.side_effect = ConnectionError("Redis unavailable")

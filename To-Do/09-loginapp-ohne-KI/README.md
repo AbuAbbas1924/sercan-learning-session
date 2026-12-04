@@ -1,7 +1,7 @@
 # Login app learning project
 
-New implementations are marked `# new`. Replaced implementations remain commented
-under `# my old version` so they can be compared. Only uncommented code runs.
+Comments above the functions describe their responsibilities. Earlier versions
+are available in Git history.
 
 Use Python 3.14 and Docker Desktop with Linux containers. Run the shell commands
 from this project directory in Git Bash.
@@ -25,8 +25,7 @@ Registration and login remain public. Invalid email format and empty passwords r
 the entire email address has been introduced for existing accounts.
 
 `/test-db` now checks both session injection and database access. It returns 503 for
-the database/connection failures it handles. `/test-session` is preserved as commented
-history. `/test-env` only reads the harmless `ENV_TEST` value.
+the database/connection failures it handles. `/test-env` reads the `ENV_TEST` value.
 
 Changes to `.env` require recreating affected containers. Dependency and Dockerfile
 changes require rebuilding the image and recreating the app container. Existing

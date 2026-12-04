@@ -1,6 +1,7 @@
 import os
 
-import models  # Lets SQLModel discover the tables before create_all()  # noqa: F401
+from auth1.models import User
+from auth2.models import User2  
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlmodel import SQLModel
 

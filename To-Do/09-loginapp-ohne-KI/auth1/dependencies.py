@@ -1,17 +1,17 @@
 from typing import Annotated
 
 import jwt
-import security
+from auth1 import security
 from fastapi import Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from models import User
+from auth1.models import User
 from session import db_dep
 
-# new: extract a bearer token from the request's Authorization header.
+# Extract the bearer token from the request's Authorization header.
 bearer = HTTPBearer()
 
 
-# new: verify the caller's token and supply the matching database user.
+# Verify the token and Redis session before loading the account from PostgreSQL.
 async def get_current_user(
     credentials: Annotated[HTTPAuthorizationCredentials, Depends(bearer)],
     session: db_dep,
@@ -30,11 +30,8 @@ async def get_current_user(
     user_id = payload["user_id"]
     if type(user_id) is not int:
         raise unauthorized
-    # new 2.0: # Check that this login session is still active in Redis.
-    session_id = payload["jti"]
-    stored_user_id = await security.redis.get(f"session:{session_id}")
 
-    if stored_user_id != str(user_id):
+    if not await security.session_is_active(payload["jti"], user_id):
         raise unauthorized
 
     user = await session.get(User, user_id)
@@ -44,5 +41,5 @@ async def get_current_user(
     return user
 
 
-# new: reuse authentication in endpoints, just like db_dep reuses session setup.
+# Run the same authentication check in any route that needs the current user.
 current_user_dep = Annotated[User, Depends(get_current_user)]
