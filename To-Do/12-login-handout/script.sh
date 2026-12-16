@@ -62,4 +62,52 @@ psql_db(){
         psql -p "$PG_PORT" -U "$POSTGRES_USER" -d "$POSTGRES_DB"
 }
 
+
+run_redis(){
+    network || return
+
+    if [ "$(docker ps -q -f "name=^${REDIS_CONTAINER}$")" ]; then
+        echo ">>> $REDIS_CONTAINER already running"
+    else
+        if docker run \
+            -d \
+            --rm \
+            --network "$NETWORK" \
+            -p "${REDIS_PORT}:${REDIS_PORT}" \
+            -v "${REDIS_VOL}:/data" \
+            --name "$REDIS_CONTAINER" \
+            "$REDIS_IMAGE" \
+            redis-server --port "$REDIS_PORT" --appendonly yes \
+            >/dev/null
+        then
+            echo ">>> $REDIS_CONTAINER started"
+        else
+            echo ">>> $REDIS_CONTAINER failed to start"
+            return 1
+        fi
+    fi
+
+    echo ">>> Waiting for Redis..."
+    local attempt
+    for ((attempt=1; attempt<=15; attempt++)); do
+        if [ "$(docker exec "$REDIS_CONTAINER" \
+            redis-cli -p "$REDIS_PORT" ping 2>/dev/null)" = "PONG" ]; then
+            echo ">>> $REDIS_CONTAINER is ready"
+            return 0
+        fi
+        sleep 1
+    done
+
+    echo ">>> Redis did not become ready; check docker logs"
+    return 1
+}
+
+redis_cli(){
+    docker exec -it "$REDIS_CONTAINER" redis-cli -p "$REDIS_PORT"
+}
+
+redis_shell(){
+    docker exec -it "$REDIS_CONTAINER" sh
+}
+
 "$@"
