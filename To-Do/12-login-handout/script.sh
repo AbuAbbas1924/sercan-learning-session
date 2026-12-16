@@ -3,6 +3,8 @@ set -a
 source .env || exit 1
 set +a
 
+
+
 network(){
     if docker network inspect "$NETWORK" >/dev/null 2>&1; then
         echo ">>> $NETWORK exists"
@@ -11,6 +13,8 @@ network(){
         echo ">>> $NETWORK created"
     fi
 }
+
+
 
 run_db(){
     network || return
@@ -63,6 +67,7 @@ psql_db(){
 }
 
 
+
 run_redis(){
     network || return
 
@@ -108,6 +113,32 @@ redis_cli(){
 
 redis_shell(){
     docker exec -it "$REDIS_CONTAINER" sh
+}
+
+
+
+build_dev(){
+    docker build -f Dockerfile --target dev -t "$FA_IMAGE" .
+}
+
+run_dev(){
+    network || return
+
+    # Check whether the container is already running.
+    if [ "$(docker ps -q -f "name=^${FA_CONTAINER}$")" ]; then
+        echo ">>> $FA_CONTAINER already running"
+        return 0
+    fi
+
+    docker run \
+        --rm \
+        --env-file .env \
+        --network="$NETWORK" \
+        -p "${FA_PORT}:${FA_PORT}" \
+        -v "$(pwd -W):/app" \
+        -e WATCHFILES_FORCE_POLLING=true \
+        --name "$FA_CONTAINER" \
+        "$FA_IMAGE"
 }
 
 "$@"
