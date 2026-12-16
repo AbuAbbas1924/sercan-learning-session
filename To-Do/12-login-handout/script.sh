@@ -160,7 +160,8 @@ stop_all() {
 
     for container in "$FA_CONTAINER" "$REDIS_CONTAINER" "$PG_CONTAINER"; do
         if grep -Fxq -- "$container" <<< "$running"; then
-            docker container stop -- "$container" || return 1
+            docker container stop -- "$container" >/dev/null || return 1
+            echo ">>> $container stopped"
         fi
     done
 }
