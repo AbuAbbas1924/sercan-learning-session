@@ -1,5 +1,6 @@
 import hashlib
 import logging
+import os
 import secrets
 import smtplib
 from email.message import EmailMessage
@@ -45,7 +46,9 @@ def send_reset_email(email: str, token: str) -> None:
         "If you did not request this, ignore this email."
     )
     try:
-        with smtplib.SMTP("mailpit", 1025, timeout=5) as smtp:
+        host = os.environ["MAIL_CONTAINER"]
+        port = int(os.environ["MAIL_SMTP_PORT"])
+        with smtplib.SMTP(host, port, timeout=5) as smtp:
             smtp.send_message(message)
     except OSError:
         logger.error("Could not send reset email. Check the Mailpit container.")

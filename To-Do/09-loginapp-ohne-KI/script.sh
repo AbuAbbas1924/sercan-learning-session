@@ -2,8 +2,6 @@
 set -a
 source .env || exit 1
 set +a
-MAIL_CONTAINER="${FA_CONTAINER}-mailpit"
-MAIL_PORT=${MAIL_PORT:-8025}
 
 
 network(){
@@ -144,8 +142,9 @@ run_mailpit() {
     fi
 
     docker run -d --rm --name "$MAIL_CONTAINER" \
-        --network "$NETWORK" --network-alias mailpit \
-        -p "127.0.0.1:${MAIL_PORT}:8025" axllent/mailpit >/dev/null || return 1
+        --network "$NETWORK" \
+        -e MP_SMTP_BIND_ADDR="0.0.0.0:${MAIL_SMTP_PORT}" \
+        -p "127.0.0.1:${MAIL_PORT}:8025" "$MAIL_IMAGE" >/dev/null || return 1
     echo ">>> Local inbox at http://127.0.0.1:$MAIL_PORT"
 }
 
@@ -194,7 +193,7 @@ clean_all() {
         fi
     done
 
-    for image in "$FA_IMAGE" "$PG_IMAGE" "$REDIS_IMAGE"; do
+    for image in "$FA_IMAGE" "$PG_IMAGE" "$REDIS_IMAGE" "$MAIL_IMAGE"; do
         if docker image inspect -- "$image" >/dev/null 2>&1; then
             docker image rm -- "$image" || return 1
         fi
