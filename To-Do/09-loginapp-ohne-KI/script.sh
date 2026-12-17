@@ -133,8 +133,23 @@ redis_cli() {
     docker exec -it "$REDIS_CONTAINER" redis-cli -p "$REDIS_PORT"
 }
 
-# Capture password reset emails locally. SMTP stays inside the Docker network.
-run_mailpit() {
+# Mailpit (previous setup)
+# run_mailpit() {
+#     network || return 1
+#     if [ "$(docker ps -q -f "name=^${MAIL_CONTAINER}$")" ]; then
+#         echo ">>> $MAIL_CONTAINER already running"
+#         return 0
+#     fi
+#
+#     docker run -d --rm --name "$MAIL_CONTAINER" \
+#         --network "$NETWORK" \
+#         -e MP_SMTP_BIND_ADDR="0.0.0.0:${MAIL_SMTP_PORT}" \
+#         -p "127.0.0.1:${MAIL_PORT}:8025" "$MAIL_IMAGE" >/dev/null || return 1
+#     echo ">>> Local inbox at http://127.0.0.1:$MAIL_PORT"
+# }
+
+# RustMail captures password reset emails in memory on the Docker network.
+run_mail() {
     network || return 1
     if [ "$(docker ps -q -f "name=^${MAIL_CONTAINER}$")" ]; then
         echo ">>> $MAIL_CONTAINER already running"
@@ -143,7 +158,8 @@ run_mailpit() {
 
     docker run -d --rm --name "$MAIL_CONTAINER" \
         --network "$NETWORK" \
-        -e MP_SMTP_BIND_ADDR="0.0.0.0:${MAIL_SMTP_PORT}" \
+        -e RUSTMAIL_SMTP_PORT="$MAIL_SMTP_PORT" \
+        -e RUSTMAIL_EPHEMERAL=true \
         -p "127.0.0.1:${MAIL_PORT}:8025" "$MAIL_IMAGE" >/dev/null || return 1
     echo ">>> Local inbox at http://127.0.0.1:$MAIL_PORT"
 }
@@ -156,7 +172,8 @@ run_all() {
 
     run_db || return 1
     run_redis || return 1
-    run_mailpit || return 1
+    # run_mailpit || return 1
+    run_mail || return 1
     run_dev
 }
 

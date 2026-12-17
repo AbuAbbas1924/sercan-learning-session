@@ -36,7 +36,7 @@ async def create_reset_token(user: User3) -> str | None:
 
 
 def send_reset_email(email: str, token: str) -> None:
-    # Development only. Mailpit captures the message inside the Docker network.
+    # Development only. The local SMTP server captures the reset email.
     message = EmailMessage()
     message["From"] = "login@example.com"
     message["To"] = email
@@ -51,7 +51,7 @@ def send_reset_email(email: str, token: str) -> None:
         with smtplib.SMTP(host, port, timeout=5) as smtp:
             smtp.send_message(message)
     except OSError:
-        logger.error("Could not send reset email. Check the Mailpit container.")
+        logger.error("Could not send reset email. Check the SMTP container.")
 
 
 async def consume_reset_token(token: str, session: db_dep) -> User3:
