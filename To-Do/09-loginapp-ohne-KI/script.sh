@@ -2,6 +2,8 @@
 set -a
 source .env || exit 1
 set +a
+MAIL_CONTAINER="${FA_CONTAINER}-mailpit"
+MAIL_PORT=${MAIL_PORT:-8025}
 
 
 network(){
@@ -133,6 +135,20 @@ redis_cli() {
     docker exec -it "$REDIS_CONTAINER" redis-cli -p "$REDIS_PORT"
 }
 
+# Capture password reset emails locally. SMTP stays inside the Docker network.
+run_mailpit() {
+    network || return 1
+    if [ "$(docker ps -q -f "name=^${MAIL_CONTAINER}$")" ]; then
+        echo ">>> $MAIL_CONTAINER already running"
+        return 0
+    fi
+
+    docker run -d --rm --name "$MAIL_CONTAINER" \
+        --network "$NETWORK" --network-alias mailpit \
+        -p "127.0.0.1:${MAIL_PORT}:8025" axllent/mailpit >/dev/null || return 1
+    echo ">>> Local inbox at http://127.0.0.1:$MAIL_PORT"
+}
+
 run_all() {
     if ! docker image inspect -- "$FA_IMAGE" >/dev/null 2>&1; then
         echo ">>> Building $FA_IMAGE"
@@ -141,6 +157,7 @@ run_all() {
 
     run_db || return 1
     run_redis || return 1
+    run_mailpit || return 1
     run_dev
 }
 
@@ -148,7 +165,7 @@ stop_all() {
     local running container
     running=$(docker container ls --format '{{.Names}}') || return 1
 
-    for container in "$FA_CONTAINER" "$REDIS_CONTAINER" "$PG_CONTAINER"; do
+    for container in "$FA_CONTAINER" "$MAIL_CONTAINER" "$REDIS_CONTAINER" "$PG_CONTAINER"; do
         if grep -Fxq -- "$container" <<< "$running"; then
             docker container stop -- "$container" || return 1
         fi
@@ -161,7 +178,7 @@ clean_all() {
 
     local containers container volume image
     containers=$(docker container ls --all --format '{{.Names}}') || return 1
-    for container in "$FA_CONTAINER" "$REDIS_CONTAINER" "$PG_CONTAINER"; do
+    for container in "$FA_CONTAINER" "$MAIL_CONTAINER" "$REDIS_CONTAINER" "$PG_CONTAINER"; do
         if grep -Fxq -- "$container" <<< "$containers"; then
             docker container rm -- "$container" || return 1
         fi

@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 import logging
 import os
 from datetime import UTC, datetime
@@ -52,18 +53,26 @@ async def create_token(user_id: int, session_id: str, issued_at: int, expires_at
     return await asyncio.to_thread(jwt.encode, payload, JWT_KEY, algorithm="HS256")
 
 
-# Record this login in Redis until the JWT's expiration time.
-async def save_session(session_id: str, user_id: int, expires_at: int) -> None:
-    await redis.set(f"session:{session_id}", str(user_id), exat=expires_at)
+def password_version(user: User3) -> str:
+    # A new Argon2 hash invalidates earlier sessions and pending resets.
+    return hashlib.sha256(user.password_hash.encode()).hexdigest()
+
+
+def session_key(user: User3, session_id: str) -> str:
+    return f"auth3:session:{password_version(user)}:{session_id}"
+
+
+async def save_session(session_id: str, user: User3, expires_at: int) -> None:
+    await redis.set(session_key(user, session_id), str(user.id), exat=expires_at)
 
 
 # Give each login its own ID and return its JWT after Redis has saved the session.
-async def create_login_session(user_id: int) -> str:
+async def create_login_session(user: User3) -> str:
     session_id = uuid4().hex
     issued_at = int(datetime.now(UTC).timestamp())
     expires_at = issued_at + SESSION_SECONDS
-    token = await create_token(user_id, session_id, issued_at, expires_at)
-    await save_session(session_id, user_id, expires_at)
+    token = await create_token(user.id, session_id, issued_at, expires_at)
+    await save_session(session_id, user, expires_at)
     return token
 
 
@@ -76,12 +85,6 @@ async def verify_token(token: str):
         algorithms=["HS256"],
         options={"require": ["exp", "user_id", "jti"]},
     )
-
-
-# Check whether Redis still has this login for the user identified in the JWT.
-async def session_is_active(session_id: str, user_id: int) -> bool:
-    stored_user_id = await redis.get(f"session:{session_id}")
-    return stored_user_id == str(user_id)
 
 
 bearer = HTTPBearer()
@@ -126,13 +129,13 @@ async def read_token_identity(token: str) -> tuple[int, str]:
     return user_id, payload["jti"]
 
 
-async def require_active_session(session_id: str, user_id: int) -> None:
-    stored_user_id = await redis.get(f"session:{session_id}")
+async def require_active_session(session_id: str, user: User3) -> None:
+    stored_user_id = await redis.get(session_key(user, session_id))
     if stored_user_id is None:
         logger.info("Login session missing from Redis")
         raise reject_auth()
 
-    if stored_user_id != str(user_id):
+    if stored_user_id != str(user.id):
         logger.warning("Redis session user ID does not match JWT user ID")
         raise reject_auth()
 
@@ -150,8 +153,9 @@ async def get_current_user(
     session: db_dep,
 ) -> User3:
     user_id, session_id = await read_token_identity(credentials.credentials)
-    await require_active_session(session_id, user_id)
-    return await load_user(session, user_id)
+    user = await load_user(session, user_id)
+    await require_active_session(session_id, user)
+    return user
 
 
 # Run the same authentication check in any route that needs the current user.

@@ -44,3 +44,12 @@ class UserLogin3(SQLModel):
 class TokenResponse3(SQLModel):
     access_token: str
     token_type: str = "bearer"
+
+
+class ForgotPassword3(SQLModel):
+    email: EmailStr
+
+
+class ResetPassword3(SQLModel):
+    token: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=1, max_length=256)

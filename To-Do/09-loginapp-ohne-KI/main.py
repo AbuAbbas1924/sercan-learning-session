@@ -3,6 +3,7 @@ import os
 from contextlib import asynccontextmanager
 
 from auth1 import security as auth1_sec
+from auth3 import security as auth3_sec
 from engine import async_engine, init_db
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import JSONResponse
@@ -25,6 +26,7 @@ async def lifespan(app: FastAPI):
     finally:
         try:
             await auth1_sec.redis.aclose()
+            await auth3_sec.redis.aclose()
         finally:
             await async_engine.dispose()
 

@@ -1,5 +1,6 @@
-from auth3 import security
-from fastapi import APIRouter, HTTPException
+from auth3 import password_reset, security
+from fastapi import APIRouter, BackgroundTasks, HTTPException
+from auth3.models import ForgotPassword3, ResetPassword3
 from auth3.models import TokenResponse3, User3, UserCreate3, UserLogin3, UserRead3
 from session import db_dep
 from sqlalchemy.exc import IntegrityError
@@ -68,5 +69,24 @@ async def login(data: UserLogin3, session: db_dep):
     if not valid_password:
         raise HTTPException(status_code=401, detail="Invalid credentials")
 
-    token = await security.create_login_session(user.id)
+    token = await security.create_login_session(user)
     return TokenResponse3(access_token=token)
+
+
+@router.post("/forgot-password", status_code=202)
+async def forgot_password(data: ForgotPassword3, session: db_dep, tasks: BackgroundTasks):
+    user = await session.scalar(select(User3).where(User3.email == data.email))
+    if user is not None:
+        token = await password_reset.create_reset_token(user)
+        if token:
+            tasks.add_task(password_reset.send_reset_email, user.email, token)
+
+    return {"detail": "If the account exists, a reset email will be sent."}
+
+
+@router.post("/reset-password")
+async def reset_password(data: ResetPassword3, session: db_dep):
+    user = await password_reset.consume_reset_token(data.token, session)
+    user.password_hash = await security.hash_password(data.new_password)
+    await session.commit()
+    return {"detail": "Password changed. Please log in again."}
