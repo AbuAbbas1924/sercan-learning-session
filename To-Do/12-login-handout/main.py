@@ -1,21 +1,34 @@
 import os
+from contextlib import asynccontextmanager
 
-from engine import async_engine
+from engine import async_engine, init_db
 from fastapi import FastAPI
 from sqlalchemy import text
 
-app = FastAPI()
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    try:
+        await init_db()
+        yield
+    finally:
+        await async_engine.dispose()
+
+
+app = FastAPI(lifespan=lifespan)
 
 
 # simple endpoint test locally + later with fastapi container
 @app.get('/')
 def test():
-    return {"test": "<=|-_-|=>"} 
+    return {"test": "<=|-_-|=>"}
+
 
 # test/check env variables
 @app.get("/test-env")
 def test_env():
-    return {"env_test": os.getenv("ENV_TEST", "ENV_TEST is missing")}    
+    return {"env_test": os.getenv("ENV_TEST", "ENV_TEST is missing")}
+
 
 # test db-connection
 @app.get("/test-db")
